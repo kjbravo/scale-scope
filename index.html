@@ -1,5 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scale Scope</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#05060d;color:#e8e8f0;font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif}
@@ -15,6 +16,7 @@ section.on{display:block}
 canvas{width:100%;background:#000;border-radius:14px;display:block;touch-action:none}
 #scope{aspect-ratio:16/10}
 #slice{aspect-ratio:16/8}
+#fly{aspect-ratio:16/9}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
 .row label{min-width:110px;color:#b9bee6}
 input[type=range]{flex:1;min-width:160px;accent-color:#6b78ff}
@@ -49,6 +51,14 @@ a{color:#9fb0ff}
 <!-- ============ CHANGE ONE THING ============ -->
 <section id="s2">
   <div class="chips" id="chips"></div>
+
+  <div class="card" id="flyBox">
+    <h3>🚀 Fly out from this changed world</h3>
+    <canvas id="fly2"></canvas>
+    <div class="row"><button class="btn" id="fbtn">⏸ Pause</button><input type="range" id="fz" min="7.3" max="13.2" step="0.01" value="7.5"></div>
+    <div class="muted" id="fcap"></div>
+  </div>
+
   <div id="donut">
     <div class="card"><h3>🍩 Earth becomes a donut</h3>
       <div class="muted">Same mass and same rock as Earth, reshaped into a ring. Gravity below is worked out live by adding up the pull of the whole ring, then adding the fling from its spin. Arrows show which way "down" feels and how hard.</div>
@@ -68,7 +78,7 @@ a{color:#9fb0ff}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));
-  if(b.dataset.t==='s2') requestDonut();
+  if(b.dataset.t==='s2'){requestDonut();fzz=fzt=7.5;fauto=1;}
 });
 
 // ---------- helpers ----------
@@ -259,6 +269,90 @@ function donut(){
    <div class="muted">Gravity is computed numerically (same mass and density as Earth, ±a few %). Weather, oceans and stability are qualitative.</div>`;
 }
 
+// ---------- FLY OUT from the changed world ----------
+const SCN={"🍩 Donut Earth":"donut","🌕 No Moon":"nomoon","🌀 10× faster spin":"spin","⚖️ Gravity ×2":"g2","💡 Light at 100 km/h":"light","🌍 Earth 2× wider":"wide"};
+const FCAP={
+ donut:"Earth is now a ring, tipped so you can see through the hole. Dots on the ring are land turning at the day length you set. The dashed circle is normal Earth for comparison. Change the hole size or day length below and this view updates.",
+ nomoon:"No Moon: the orbit is empty. The faint dashed ring marks where the Moon used to be.",
+ spin:"Earth spins once every 2.4 hours, so it bulges at the equator (bulge exaggerated). The dashed circle is normal Earth.",
+ g2:"Gravity doubled: Earth's orbit shrinks to a quarter of its distance from the Sun and the Sun shines far brighter. Every planet's orbit pulls in the same way.",
+ light:"Nothing changes in shape, but the news arrives late. At 100 km/h, light from the Moon (384,400 km) takes about 160 days, so you'd see the Moon as it was 5 months ago. Sunlight would take about 171 years.",
+ wide:"Earth is twice as wide with the same rock. The dashed circle is normal Earth. The Moon's track is drawn where it is today."
+};
+let cur="donut";
+const fc=document.getElementById('fly2'),fx=fc.getContext('2d'),fzS=document.getElementById('fz'),fbtn=document.getElementById('fbtn'),fcap=document.getElementById('fcap');
+let fzz=7.5,fzt=7.5,fauto=1;
+function setFcap(){fcap.textContent=FCAP[cur];}
+fzS.oninput=()=>{fzt=+fzS.value;fauto=0};
+fbtn.onclick=()=>{if(fauto){fauto=0;return;}fauto=fzt>=13.1?-1:1;};
+fc.addEventListener('wheel',e=>{e.preventDefault();fzt=Math.min(13.2,Math.max(7.3,fzt+e.deltaY*0.0015));fauto=0},{passive:false});
+let fdy=null;
+fc.addEventListener('pointerdown',e=>{fdy=e.clientY;fc.setPointerCapture(e.pointerId)});
+fc.addEventListener('pointermove',e=>{if(fdy===null)return;fzt=Math.min(13.2,Math.max(7.3,fzt+(fdy-e.clientY)*0.01));fdy=e.clientY;fauto=0});
+fc.addEventListener('pointerup',()=>fdy=null);
+setFcap();
+
+function ball(x,y,rx,ry){
+  const m=Math.max(rx,2*DPR);fx.save();fx.translate(x,y);fx.scale(1,ry/rx);
+  const g=fx.createRadialGradient(-m*0.3,-m*0.3,0,0,0,m);g.addColorStop(0,'#9fd4ff');g.addColorStop(0.7,'#2a6fd6');g.addColorStop(1,'#123a80');
+  fx.fillStyle=g;fx.beginPath();fx.arc(0,0,m,0,6.2832);fx.fill();fx.restore();
+}
+function drawFly(t){
+  if(!document.getElementById('s2').classList.contains('on')){requestAnimationFrame(drawFly);return;}
+  fit(fc);const w=fc.width,h=fc.height,cx=w/2,cy=h/2;
+  if(fauto){fzt+=0.012*fauto;if(fzt>=13.2){fzt=13.2;fauto=0}if(fzt<=7.3){fzt=7.3;fauto=0}}
+  fzz+=(fzt-fzz)*0.15;fzS.value=fzz;
+  fbtn.textContent=fauto?'⏸ Pause':(fzt>=13.1?'◀ Fly in':'▶ Fly out');
+  const view=Math.pow(10,fzz),ppm=w/view;
+  const os=cur==='g2'?0.25:1;
+  const sunX=cx-AU*os*ppm;
+  const vis=(r,lo,hi)=>Math.min(1,Math.max(0,(r-lo)/(lo*3)))*Math.min(1,Math.max(0,(hi-r)/(hi*0.6)));
+  fx.globalAlpha=1;fx.fillStyle='#02030a';fx.fillRect(0,0,w,h);
+  fx.fillStyle='#fff';
+  for(const [a,b,c] of bg){fx.globalAlpha=0.15+0.35*c*(0.6+0.4*Math.sin(t/900+c*20));fx.fillRect(a*w,b*h,DPR*(c>0.85?1.6:1),DPR*(c>0.85?1.6:1));}
+  // Sun and planet orbits
+  {const sr=6.96e8*ppm;const as=vis(AU*os*ppm,4,w*20);
+   if(as>0){const gr=Math.max(sr*2,4*DPR)*(cur==='g2'?2.2:1);fx.globalAlpha=as;const g=fx.createRadialGradient(sunX,cy,0,sunX,cy,gr);g.addColorStop(0,cur==='g2'?'#ffffff':'#fff6c0');g.addColorStop(1,'rgba(255,200,60,0)');fx.fillStyle=g;circ(fx,sunX,cy,gr);fx.fill();}
+   for(const [au,col] of PL){const r=au*os*AU*ppm;const a=vis(r,3,w*8);if(a<=0)continue;
+     fx.globalAlpha=a*0.4;fx.strokeStyle=col;fx.lineWidth=DPR;circ(fx,sunX,cy,r);fx.stroke();
+     if(au!==1){const ang=t/1000*0.6/Math.pow(au*os,1.5);fx.globalAlpha=a;fx.fillStyle=col;circ(fx,sunX+r*Math.cos(ang),cy+r*Math.sin(ang),2.2*DPR);fx.fill();}}
+   if(os<1){const r=AU*ppm,a=vis(r,3,w*8);if(a>0){fx.globalAlpha=a*0.5;fx.strokeStyle='#ffd24d';fx.setLineDash([4*DPR,6*DPR]);circ(fx,cx-AU*ppm,cy,r);fx.stroke();fx.setLineDash([]);}}}
+  fx.font=`${12*DPR}px sans-serif`;fx.textAlign='center';
+  // Moon orbit
+  {const r=3.844e8*ppm;const a=vis(r,4,w*8);
+   if(a>0){
+     fx.globalAlpha=a*0.9;fx.strokeStyle=cur==='nomoon'?'#666':'#c9c9d6';fx.lineWidth=1.3*DPR;fx.setLineDash([5*DPR,5*DPR]);circ(fx,cx,cy,r);fx.stroke();fx.setLineDash([]);
+     if(cur!=='nomoon'){const ang=t/1000*0.4;fx.fillStyle='#ddd';circ(fx,cx+r*Math.cos(ang),cy+r*Math.sin(ang),Math.max(1.737e6*ppm,2*DPR));fx.fill();}
+     if(r>14*DPR&&cy-r>18*DPR){fx.fillStyle=cur==='nomoon'?'#888':'#c9c9d6';fx.fillText(cur==='nomoon'?'where the Moon was':"Moon's orbit",cx,cy-r-6*DPR);}}}
+  // Earth's orbit label
+  {const r=AU*os*ppm;if(r>14*DPR&&cy-r>18*DPR&&r<w*4){fx.globalAlpha=Math.min(1,r/(40*DPR));fx.fillStyle='#ffd24d';fx.fillText("Earth's orbit",sunX,cy-r-6*DPR);}}
+  fx.globalAlpha=1;
+  // ghost of normal Earth
+  if(cur==='donut'||cur==='spin'||cur==='wide'){const rr=A*ppm;if(rr>3*DPR){fx.strokeStyle='rgba(140,170,255,.6)';fx.lineWidth=DPR;fx.setLineDash([3*DPR,4*DPR]);circ(fx,cx,cy,rr);fx.stroke();fx.setLineDash([]);}}
+  // the changed Earth
+  if(cur==='donut'){
+    const {R,r}=dims(+kS.value),Ro=(R+r)*ppm,Ri=(R-r)*ppm,day=+dS.value;
+    const tilt=0.42+0.07*Math.sin(t/2500);
+    if(Ro<3*DPR){fx.fillStyle='#4da3ff';circ(fx,cx,cy,2*DPR);fx.fill();}
+    else{
+      fx.save();fx.translate(cx,cy);fx.rotate(-0.35);fx.scale(1,tilt);
+      const g=fx.createRadialGradient(0,0,Math.max(Ri,1),0,0,Ro);g.addColorStop(0,'#2b7bd6');g.addColorStop(0.5,'#3d6b3a');g.addColorStop(1,'#1f5fb0');
+      fx.fillStyle=g;fx.beginPath();fx.moveTo(Ro,0);fx.arc(0,0,Ro,0,6.2832);fx.moveTo(Ri,0);fx.arc(0,0,Ri,0,6.2832);fx.fill('evenodd');
+      fx.strokeStyle='#9fd4ff';fx.lineWidth=1.4*DPR;fx.beginPath();fx.arc(0,0,Ro,0,6.2832);fx.stroke();fx.beginPath();fx.arc(0,0,Ri,0,6.2832);fx.stroke();
+      if(Ro>20*DPR){fx.fillStyle='#c9b27a';const sp=t/1000*(24/day)*0.7;
+        for(let i=0;i<6;i++){const a=sp+i*1.05;fx.beginPath();fx.arc(R*ppm*Math.cos(a),R*ppm*Math.sin(a),Math.max(r*ppm*0.35,1.5*DPR),0,6.2832);fx.fill();}}
+      fx.restore();}
+  }else if(cur==='spin'){ball(cx,cy,A*ppm,A*ppm*0.8);}
+  else if(cur==='wide'){ball(cx,cy,2*A*ppm,2*A*ppm);}
+  else{ball(cx,cy,A*ppm,A*ppm);}
+  // scale readout
+  fx.textAlign='left';fx.fillStyle='#9aa0c8';fx.font=`${11*DPR}px sans-serif`;
+  const lvl=view<6e7?'Earth-sized view':view<3e9?"Moon's orbit scale":view<3e12?'Inner solar system':'Out to the outer planets';
+  fx.fillText(lvl+'  ·  screen width ≈ '+fmt(view),10*DPR,h-10*DPR);
+  requestAnimationFrame(drawFly);
+}
+requestAnimationFrame(drawFly);
+
 // ---------- other what-ifs ----------
 const W={
  "🍩 Donut Earth":null,
@@ -272,7 +366,8 @@ const chips=document.getElementById('chips');
 Object.keys(W).forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;if(!i)b.className='on';
   b.onclick=()=>{chips.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
     const d=W[n]===null;document.getElementById('donut').style.display=d?'block':'none';
-    const o=document.getElementById('other');o.style.display=d?'none':'block';if(!d)o.innerHTML=W[n];else requestDonut();};
+    const o=document.getElementById('other');o.style.display=d?'none':'block';if(!d)o.innerHTML=W[n];else requestDonut();
+    cur=SCN[n];setFcap();fzz=fzt=7.5;fauto=1;};
   chips.appendChild(b);});
 window.addEventListener('resize',()=>{if(document.getElementById('s2').classList.contains('on'))requestDonut();});
 </script>
