@@ -370,5 +370,8 @@ Object.keys(W).forEach((n,i)=>{const b=document.createElement('button');b.textCo
     cur=SCN[n];setFcap();fzz=fzt=7.5;fauto=1;};
   chips.appendChild(b);});
 window.addEventListener('resize',()=>{if(document.getElementById('s2').classList.contains('on'))requestDonut();});
+const ROUTES={donut:'🍩 Donut Earth',nomoon:'🌕 No Moon',spin:'🌀 10× faster spin',gravity:'⚖️ Gravity ×2',light:'💡 Light at 100 km/h',wide:'🌍 Earth 2× wider'};
+function route(){const n=ROUTES[location.hash.slice(1)];if(!n)return;document.querySelector('.tabs button[data-t="s2"]').click();const b=[...chips.querySelectorAll('button')].find(x=>x.textContent===n);if(b)b.click();}
+route();addEventListener('hashchange',route);
 </script>
 </body></html>
