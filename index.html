@@ -1,0 +1,279 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#05060d;color:#e8e8f0;font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 18px 0}
+h1{font-size:18px;margin:0;font-weight:650}
+h3{margin:0 0 6px;font-size:15px}
+.tabs,.chips{display:flex;gap:8px;flex-wrap:wrap}
+.tabs{padding:10px 18px}
+.tabs button,.chips button,.btn{background:#14172a;color:#cfd3ff;border:1px solid #2a2f52;border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit}
+.tabs button.on,.chips button.on{background:#4c5bff;color:#fff;border-color:#4c5bff}
+section{display:none;padding:0 18px 18px}
+section.on{display:block}
+canvas{width:100%;background:#000;border-radius:14px;display:block;touch-action:none}
+#scope{aspect-ratio:16/10}
+#slice{aspect-ratio:16/8}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.row label{min-width:110px;color:#b9bee6}
+input[type=range]{flex:1;min-width:160px;accent-color:#6b78ff}
+select{background:#14172a;color:#e8e8f0;border:1px solid #2a2f52;border-radius:8px;padding:6px}
+.card{background:#10132a;border:1px solid #23284a;border-radius:12px;padding:12px 14px;margin-top:10px}
+.muted{color:#9aa0c8;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}
+.stat{background:#0b0e20;border:1px solid #1d2142;border-radius:10px;padding:8px 10px}
+.stat b{display:block;font-size:20px}
+.stat span{color:#9aa0c8;font-size:12px}
+ul{margin:6px 0;padding-left:18px}
+li{margin:3px 0}
+.warn{color:#ff8f8f}
+a{color:#9fb0ff}
+</style></head>
+<body>
+<header><h1>🔭 Scale Scope</h1><div class="muted">From your street to the edge of the observable universe, then bend one law and see what happens.</div></header>
+<div class="tabs"><button class="on" data-t="s1">Scale scope</button><button data-t="s2">Change one thing</button></div>
+
+<!-- ============ SCALE SCOPE ============ -->
+<section id="s1" class="on">
+  <canvas id="scope"></canvas>
+  <div class="row">
+    <button class="btn" id="fly">▶ Fly out</button>
+    <input type="range" id="zoom" min="6.8" max="27.3" step="0.01" value="7.6">
+    <select id="jump"></select>
+  </div>
+  <div class="card" id="info"></div>
+  <div class="muted" style="margin-top:8px">Scroll, drag up/down, or use the slider to zoom. Sizes are to scale; the shapes beyond the Oort cloud (spiral arms, galaxy clusters, cosmic web) are illustrative. The view is centred on Earth, so the Sun and the galaxy's centre sit off to one side, where they really are.</div>
+</section>
+
+<!-- ============ CHANGE ONE THING ============ -->
+<section id="s2">
+  <div class="chips" id="chips"></div>
+  <div id="donut">
+    <div class="card"><h3>🍩 Earth becomes a donut</h3>
+      <div class="muted">Same mass and same rock as Earth, reshaped into a ring. Gravity below is worked out live by adding up the pull of the whole ring, then adding the fling from its spin. Arrows show which way "down" feels and how hard.</div>
+    </div>
+    <canvas id="slice" style="margin-top:10px"></canvas>
+    <div class="row"><label>Hole size</label><input type="range" id="k" min="1.25" max="5" step="0.05" value="2"><span id="kv"></span></div>
+    <div class="row"><label>Length of day</label><input type="range" id="day" min="1.5" max="48" step="0.5" value="24"><span id="dv"></span></div>
+    <div class="row"><button class="btn" id="fast">Fast spin (3 h day)</button><button class="btn" id="norm">Normal (24 h)</button></div>
+    <div class="grid" id="stats"></div>
+    <div class="card" id="donutText"></div>
+  </div>
+  <div id="other" class="card" style="display:none"></div>
+</section>
+
+<script>
+// ---------- tabs ----------
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));
+  if(b.dataset.t==='s2') requestDonut();
+});
+
+// ---------- helpers ----------
+const LY=9.461e15, AU=1.496e11;
+function sig(x){return x.toLocaleString(undefined,{maximumSignificantDigits:3})}
+function fmt(m){
+  if(m<1e9) return sig(m/1e3)+' km';
+  if(m<0.3*LY) return sig(m/AU)+' AU';
+  const l=m/LY;
+  if(l<1e6) return sig(l)+' light-years';
+  if(l<1e9) return sig(l/1e6)+' million ly';
+  return sig(l/1e9)+' billion ly';
+}
+let seed=11; const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
+
+// ---------- levels: name, diameter (m), centre (e=Earth,s=Sun,g=galactic centre,u=us), text, colour ----------
+const L=[
+ ["Earth",1.2742e7,"e","Our planet, 12,742 km across.","#4da3ff"],
+ ["Moon's orbit",7.69e8,"e","The Moon circles us 384,400 km out. Light takes 1.3 seconds.","#c9c9d6"],
+ ["Earth's orbit",2.99e11,"s","1 AU from the Sun. Sunlight takes 8 min 20 s to reach us.","#ffd24d"],
+ ["The planets",9.0e12,"s","Out to Neptune at 30 AU.","#ffb24d"],
+ ["Heliosphere",3.6e13,"s","The bubble blown by the solar wind; Voyager 1 left it at about 120 AU.","#ff8a4d"],
+ ["Oort cloud",3.0e16,"s","A shell of icy comets out to roughly 100,000 AU, about 1.6 light-years. The Sun's gravity gives out around here.","#9fd0ff"],
+ ["Local Interstellar Cloud",2.8e17,"u","The wisp of warm gas the Sun is drifting through, about 30 ly across.","#7fe0c0"],
+ ["Local Bubble",2.8e18,"u","A ~300 ly cavity of thin hot gas carved by ancient supernovae.","#b48cff"],
+ ["Orion Arm",9.5e19,"u","Our minor spiral arm (the Local Spur), roughly 10,000 ly long.","#ff7fbf"],
+ ["Milky Way",9.5e20,"g","A barred spiral ~100,000 ly across with 100–400 billion stars. We're ~26,000 ly from its centre.","#e6d3ff"],
+ ["Local Group",9.5e22,"u","~10 million ly: the Milky Way, Andromeda (2.5 million ly away), Triangulum and dozens of dwarfs.","#80b0ff"],
+ ["Virgo Supercluster",1.0e24,"u","~110 million ly. The older name for our local supercluster, centred on the Virgo Cluster.","#ffa0a0"],
+ ["Laniakea",4.9e24,"u","~520 million ly and ~100,000 galaxies, all flowing toward the Great Attractor.","#ffe08a"],
+ ["Observable universe",8.8e26,"u","~93 billion ly across. Everything light has had time to reach us from since the Big Bang.","#ffffff"]
+];
+
+// decorative point sets
+const gal=[];
+for(let i=0;i<1800;i++){const arm=i%4;const rr=0.1+0.9*Math.pow(rnd(),0.8);const a=arm*Math.PI/2+Math.log(rr)*2.6+(rnd()-.5)*0.45;gal.push([rr*Math.cos(a),rr*Math.sin(a)]);}
+for(let i=0;i<500;i++){const rr=0.16*Math.pow(rnd(),1.5),a=rnd()*6.283;gal.push([rr*Math.cos(a)*1.6,rr*Math.sin(a)]);}
+const web=[];
+for(let c=0;c<70;c++){let cx,cy;do{cx=rnd()*2-1;cy=rnd()*2-1}while(cx*cx+cy*cy>1);
+  const n=10+Math.floor(rnd()*30);for(let i=0;i<n;i++){const t=rnd()*6.283,d=0.06*Math.sqrt(-2*Math.log(rnd()+1e-9));web.push([cx+d*Math.cos(t),cy+d*Math.sin(t)]);}}
+const bg=[];for(let i=0;i<220;i++)bg.push([rnd(),rnd(),rnd()]);
+const PL=[[0.39,"#bbb"],[0.72,"#e8c27a"],[1,"#4da3ff"],[1.52,"#e0603a"],[5.2,"#d9a066"],[9.54,"#e6d08a"],[19.2,"#8fd3e0"],[30.1,"#5b7cff"]];
+
+// ---------- scope canvas ----------
+const sc=document.getElementById('scope'),sx=sc.getContext('2d');
+const zoom=document.getElementById('zoom'),jump=document.getElementById('jump'),info=document.getElementById('info');
+let z=7.6,zt=7.6,auto=0,DPR=1,lastLvl=-1;
+L.forEach((l,i)=>{const o=document.createElement('option');o.value=i;o.textContent='Jump to: '+l[0];jump.appendChild(o)});
+jump.onchange=()=>{zt=Math.log10(L[jump.value][1])+0.3;auto=0;fly.textContent='▶ Fly out'};
+zoom.oninput=()=>{zt=+zoom.value;auto=0;fly.textContent='▶ Fly out'};
+const fly=document.getElementById('fly');
+fly.onclick=()=>{if(auto){auto=0;fly.textContent='▶ Fly out';return;}auto=zt>26.5?-1:1;fly.textContent='⏸ Pause'};
+sc.addEventListener('wheel',e=>{e.preventDefault();zt=Math.min(27.3,Math.max(6.8,zt+e.deltaY*0.0015));auto=0;fly.textContent='▶ Fly out'},{passive:false});
+let dragY=null;
+sc.addEventListener('pointerdown',e=>{dragY=e.clientY;sc.setPointerCapture(e.pointerId)});
+sc.addEventListener('pointermove',e=>{if(dragY===null)return;zt=Math.min(27.3,Math.max(6.8,zt+(dragY-e.clientY)*0.015));dragY=e.clientY;auto=0;fly.textContent='▶ Fly out'});
+sc.addEventListener('pointerup',()=>dragY=null);
+
+function fit(c){DPR=window.devicePixelRatio||1;const w=Math.round(c.clientWidth*DPR),h=Math.round(c.clientHeight*DPR);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}}
+function circ(ctx,x,y,r){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);}
+
+function drawScope(t){
+  fit(sc);const w=sc.width,h=sc.height,cx=w/2,cy=h/2;
+  if(auto){zt+=0.01*auto;if(zt>=27.3){zt=27.3;auto=0;fly.textContent='◀ Fly in';}if(zt<=6.8){zt=6.8;auto=0;fly.textContent='▶ Fly out';}}
+  if(fly.textContent.startsWith('◀')&&!auto) fly.onclick=()=>{auto=-1;fly.textContent='⏸ Pause';fly.onclick=defFly};
+  z+=(zt-z)*0.12; zoom.value=z;
+  const view=Math.pow(10,z), ppm=w/view;
+  sx.fillStyle='#02030a';sx.fillRect(0,0,w,h);
+  sx.fillStyle='#fff';
+  for(const [a,b,c] of bg){sx.globalAlpha=0.15+0.35*c*(0.6+0.4*Math.sin(t/900+c*20));sx.fillRect(a*w,b*h,DPR*(c>0.85?1.6:1),DPR*(c>0.85?1.6:1));}
+  const sunX=cx-AU*ppm;
+  const vis=(r,lo,hi)=>Math.min(1,Math.max(0,(r-lo)/(lo*3)))*Math.min(1,Math.max(0,(hi-r)/(hi*0.6)));
+
+  // cosmic web at Laniakea and universe scale
+  for(const R of [4.9e24/2,8.8e26/2]){const rp=R*ppm;const a=vis(rp,40,w*5);if(a<=0)continue;
+    sx.fillStyle=R>1e26?'#c8b6ff':'#ffe08a';sx.globalAlpha=a*0.7;
+    for(const [x,y] of web){const px=cx+x*rp,py=cy+y*rp;if(px<0||px>w||py<0||py>h)continue;sx.fillRect(px,py,1.4*DPR,1.4*DPR);}}
+  // Andromeda
+  {const d=2.5e6*LY*ppm,ar=1.1e5*LY/2*ppm;const a=vis(d,30,w*4);if(a>0){sx.globalAlpha=a;const ax=cx+d*0.8,ay=cy-d*0.6;
+    const g=sx.createRadialGradient(ax,ay,0,ax,ay,Math.max(ar,3*DPR));g.addColorStop(0,'#fff');g.addColorStop(1,'rgba(150,170,255,0)');
+    sx.fillStyle=g;sx.beginPath();sx.ellipse(ax,ay,Math.max(ar,3*DPR),Math.max(ar*0.35,1.5*DPR),-0.6,0,6.283);sx.fill();
+    sx.fillStyle='#cfd8ff';sx.font=`${11*DPR}px sans-serif`;sx.fillText('Andromeda',ax+8*DPR,ay-6*DPR);}}
+  // Milky Way
+  {const rg=5e4*LY*ppm,gx=cx-0.52*rg;const a=vis(rg,6,w*10);if(a>0){sx.globalAlpha=a*0.85;sx.fillStyle='#e6d3ff';
+    if(rg<25*DPR){const g=sx.createRadialGradient(gx,cy,0,gx,cy,rg*1.3+2);g.addColorStop(0,'#fff');g.addColorStop(1,'rgba(200,180,255,0)');sx.fillStyle=g;circ(sx,gx,cy,rg*1.3+2);sx.fill();}
+    else for(const [x,y] of gal){const px=gx+x*rg,py=cy+y*rg;if(px<0||px>w||py<0||py>h)continue;sx.fillRect(px,py,1.3*DPR,1.3*DPR);}
+    if(rg>25*DPR&&rg<w*3){sx.globalAlpha=a;sx.fillStyle='#ffd24d';circ(sx,cx,cy,3*DPR);sx.fill();sx.font=`${11*DPR}px sans-serif`;sx.fillText('you',cx+6*DPR,cy+4*DPR);}}}
+  // planets + Sun
+  {const sr=6.96e8*ppm;const as=vis(AU*ppm,4,w*20);
+   if(as>0){sx.globalAlpha=as;const g=sx.createRadialGradient(sunX,cy,0,sunX,cy,Math.max(sr*2,4*DPR));g.addColorStop(0,'#fff6c0');g.addColorStop(1,'rgba(255,200,60,0)');sx.fillStyle=g;circ(sx,sunX,cy,Math.max(sr*2,4*DPR));sx.fill();}
+   for(const [au,col] of PL){const r=au*AU*ppm;const a=vis(r,3,w*8);if(a<=0)continue;
+     sx.globalAlpha=a*0.35;sx.strokeStyle=col;sx.lineWidth=DPR;circ(sx,sunX,cy,r);sx.stroke();
+     if(au!==1){const ang=t/1000*0.6/Math.pow(au,1.5);sx.globalAlpha=a;sx.fillStyle=col;circ(sx,sunX+r*Math.cos(ang),cy+r*Math.sin(ang),2.2*DPR);sx.fill();}}}
+  // Moon
+  {const r=3.844e8*ppm;const a=vis(r,4,w*8);if(a>0){const ang=t/1000*0.4;sx.globalAlpha=a;sx.fillStyle='#ddd';circ(sx,cx+r*Math.cos(ang),cy+r*Math.sin(ang),Math.max(1.737e6*ppm,1.8*DPR));sx.fill();}}
+  // Earth
+  {const r=6.371e6*ppm;sx.globalAlpha=1;const g=sx.createRadialGradient(cx-r*0.3,cy-r*0.3,0,cx,cy,Math.max(r,2*DPR));g.addColorStop(0,'#9fd4ff');g.addColorStop(0.7,'#2a6fd6');g.addColorStop(1,'#123a80');sx.fillStyle=g;circ(sx,cx,cy,Math.max(r,2*DPR));sx.fill();}
+
+  // level rings + labels
+  sx.font=`${12*DPR}px sans-serif`;sx.textAlign='center';
+  L.forEach(([name,d,c,,col])=>{const r=d/2*ppm;if(r<2*DPR||r>w*6)return;
+    const X=c==='s'?sunX:c==='g'?cx-2.6e4*LY*ppm:cx;
+    const a=Math.min(1,(r-2*DPR)/(20*DPR))*Math.min(1,Math.max(0,(w*6-r)/(w*4)));
+    sx.globalAlpha=a*0.9;sx.strokeStyle=col;sx.lineWidth=1.3*DPR;sx.setLineDash([5*DPR,5*DPR]);circ(sx,X,cy,r);sx.stroke();sx.setLineDash([]);
+    if(name!=='Earth'&&cy-r>18*DPR&&r>14*DPR){sx.fillStyle=col;sx.fillText(name,X,cy-r-6*DPR);}});
+  sx.textAlign='left';sx.globalAlpha=1;
+  // scale bar
+  sx.fillStyle='#9aa0c8';sx.font=`${11*DPR}px sans-serif`;sx.fillText('screen width ≈ '+fmt(view),10*DPR,h-10*DPR);
+
+  // info
+  let best=0,bd=1e9;L.forEach((l,i)=>{const d=Math.abs(Math.log10(l[1])-(z-0.3));if(d<bd){bd=d;best=i}});
+  if(best!==lastLvl){lastLvl=best;const l=L[best];const prev=L[best-1];
+    info.innerHTML=`<h3 style="color:${l[4]}">${best+1}. ${l[0]} <span class="muted">· ${fmt(l[1])} across</span></h3>${l[3]}`+
+      (prev?`<div class="muted" style="margin-top:6px">About ${sig(l[1]/prev[1])}× wider than the ${prev[0].toLowerCase()}.</div>`:'');
+    jump.value=best;}
+  requestAnimationFrame(drawScope);
+}
+const defFly=fly.onclick;
+requestAnimationFrame(drawScope);
+
+// ---------- DONUT EARTH ----------
+const G=6.674e-11,RHO=5514,A=6.371e6,g0=9.81;
+const kS=document.getElementById('k'),dS=document.getElementById('day');
+function dims(k){const r=A*Math.cbrt(2/(3*Math.PI*k));return{R:k*r,r};}
+// gravity at a point just above the tube surface at angle th0 (0 = outer rim, PI = inner rim, PI/2 = top)
+function gAt(R,r,th0){
+  const e=r*0.002,px=R+(r+e)*Math.cos(th0),pz=(r+e)*Math.sin(th0);
+  let gx=0,gz=0;const NP=120,NW=22,NT=44;
+  for(let i=0;i<NP;i++){const u=-1+(2*i+1)/NP,phi=Math.PI*Math.sign(u)*Math.abs(u)**3,dphi=3*Math.PI*u*u*(2/NP),cp=Math.cos(phi),sp=Math.sin(phi);
+    for(let j=0;j<NW;j++){const wv=(j+.5)/NW,rho=r*(1-wv*wv),drho=2*r*wv/NW;
+      for(let q=0;q<NT;q++){const tt=-1+(2*q+1)/NT,th=th0+Math.PI*Math.sign(tt)*Math.abs(tt)**3,dth=3*Math.PI*tt*tt*(2/NT);
+        const s=R+rho*Math.cos(th),mz=rho*Math.sin(th),dx=s*cp-px,dy=s*sp,dz=mz-pz,d2=dx*dx+dy*dy+dz*dz;
+        const f=G*RHO*s*rho*drho*dth*dphi/(d2*Math.sqrt(d2));gx+=f*dx;gz+=f*dz;}}}
+  return{gx,gz,px,pz};
+}
+let cache={},pending=false;
+function requestDonut(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;donut();});}
+kS.oninput=dS.oninput=requestDonut;
+document.getElementById('fast').onclick=()=>{dS.value=3;requestDonut()};
+document.getElementById('norm').onclick=()=>{dS.value=24;requestDonut()};
+const slice=document.getElementById('slice'),cx2=slice.getContext('2d');
+function donut(){
+  const k=+kS.value,day=+dS.value,{R,r}=dims(k),om=2*Math.PI/(day*3600);
+  document.getElementById('kv').textContent='ring is '+sig(k)+'× its tube radius';
+  document.getElementById('dv').textContent=sig(day)+' h';
+  const key=k.toFixed(2);
+  if(!cache[key]){const pts=[];for(let i=0;i<16;i++)pts.push(gAt(R,r,i*Math.PI/8));cache[key]=pts;}
+  const res=cache[key].map((p,i)=>{const th=i*Math.PI/8,ax=p.gx+om*om*p.px,az=p.gz,mag=Math.hypot(ax,az),nx=Math.cos(th),nz=Math.sin(th),down=-(ax*nx+az*nz);
+    return{th,ax,az,mag,down,tilt:Math.acos(Math.max(-1,Math.min(1,down/mag)))*180/Math.PI,px:p.px,pz:p.pz};});
+  // draw slice
+  fit(slice);const w=slice.width,h=slice.height,cx=w/2,cy=h/2,s=Math.min(w*0.92/(2*(R+r)),h*0.8/(2*r));
+  cx2.fillStyle='#02030a';cx2.fillRect(0,0,w,h);
+  cx2.strokeStyle='#3a3f70';cx2.setLineDash([6*DPR,6*DPR]);cx2.lineWidth=DPR;cx2.beginPath();cx2.moveTo(cx,8*DPR);cx2.lineTo(cx,h-8*DPR);cx2.stroke();cx2.setLineDash([]);
+  cx2.fillStyle='#9aa0c8';cx2.font=`${11*DPR}px sans-serif`;cx2.textAlign='center';cx2.fillText('spin axis (the hole)',cx,h-4*DPR);
+  for(const sg of [1,-1]){const tx=cx+sg*R*s;
+    const g=cx2.createRadialGradient(tx,cy,r*s*0.2,tx,cy,r*s);g.addColorStop(0,'#5a3b22');g.addColorStop(0.85,'#3d6b3a');g.addColorStop(1,'#2b7bd6');
+    cx2.fillStyle=g;circ(cx2,tx,cy,r*s);cx2.fill();}
+  const maxM=Math.max(...res.map(q=>q.mag));
+  res.forEach(q=>{for(const sg of [1,-1]){
+    const x=cx+sg*q.px*s,y=cy-q.pz*s,len=(14+34*q.mag/maxM)*DPR,ux=sg*q.ax/q.mag,uy=-q.az/q.mag;
+    const col=q.down<=0?'#ff5050':q.tilt>25?'#ffb24d':'#ffffff';
+    cx2.strokeStyle=col;cx2.fillStyle=col;cx2.lineWidth=1.6*DPR;cx2.beginPath();cx2.moveTo(x-ux*len,y-uy*len);cx2.lineTo(x,y);cx2.stroke();
+    const a=Math.atan2(uy,ux);cx2.beginPath();cx2.moveTo(x,y);cx2.lineTo(x-6*DPR*Math.cos(a-0.4),y-6*DPR*Math.sin(a-0.4));cx2.lineTo(x-6*DPR*Math.cos(a+0.4),y-6*DPR*Math.sin(a+0.4));cx2.fill();}});
+  cx2.fillStyle='#cfd3ff';cx2.textAlign='left';
+  cx2.fillText('outer rim',cx+(R+r)*s-60*DPR,cy+r*s+14*DPR>h?cy:cy+14*DPR);
+  cx2.textAlign='center';cx2.fillText('top',cx+R*s,cy-r*s-8*DPR>12*DPR?cy-r*s-8*DPR:14*DPR);
+  cx2.fillText('inner rim',cx+(R-r)*s+30*DPR,cy+4*DPR);
+  cx2.textAlign='left';
+  // stats
+  const out=res[0],inn=res[8],top=res[4];
+  const pct=q=>q.down<=0?'<span class="warn">flung off</span>':Math.round(q.mag/g0*100)+'%';
+  const far=2*R-r,arch=2*Math.asin(Math.min(1,r/far))*180/Math.PI;
+  document.getElementById('stats').innerHTML=
+   `<div class="stat"><b>${pct(out)}</b><span>your weight on the outer rim</span></div>`+
+   `<div class="stat"><b>${pct(inn)}</b><span>your weight on the inner rim</span></div>`+
+   `<div class="stat"><b>${pct(top)}</b><span>on top, where the ground feels tilted ${Math.round(top.tilt)}°</span></div>`+
+   `<div class="stat"><b>${sig(2*r/1e3)} km</b><span>tube thickness</span></div>`+
+   `<div class="stat"><b>${sig(2*(R-r)/1e3)} km</b><span>hole across</span></div>`+
+   `<div class="stat"><b>${Math.round(arch)}°</b><span>of sky filled by the far side of the ring, seen from the inner rim</span></div>`;
+  const flung=out.down<=0;
+  document.getElementById('donutText').innerHTML=`<h3>What this world is like</h3><ul>
+   <li><b>Weight depends on where you stand.</b> Normal Earth varies by about half a percent. Here you'd weigh ${pct(out)} of normal on the outer rim and ${pct(inn)} on the inner rim.${flung?' <span class="warn">At this spin the outer equator is spinning faster than gravity can hold it, so the ring would shed rock and air there.</span>':''}</li>
+   <li><b>"Flat" ground isn't flat.</b> On the top and bottom faces, gravity pulls partly toward the hole, so level ground feels like a ${Math.round(top.tilt)}° slope. Water would run toward wherever the pull is strongest, so oceans would pile up in bands instead of covering the surface evenly.</li>
+   <li><b>The sky has a bridge in it.</b> From the inner rim, the far side of the ring is ${sig(far/1e3)} km away and arches across about ${Math.round(arch)}° of the sky, lit by day and shining at night.</li>
+   <li><b>The inside gets less sun.</b> The ring shades its own inner face, so the inner rim gets long shadows and eclipses and runs colder. The outer rim is the sunny, tropical side.</li>
+   <li><b>It has to spin fast to exist.</b> A ring of rock and magma is only stable if it spins fast. Anders Sandberg's <a href="http://www.aleph.se/andart/archives/2014/02/torusearth.html">Torus Earth</a> analysis puts the day at just a few hours. That means fierce Coriolis forces and weather in tight, violent bands. Try the 3-hour button and watch the outer rim get lighter.</li>
+   <li><b>Moons could orbit through the hole.</b> Mostly unstable, but anything that did would put on quite a show.</li></ul>
+   <div class="muted">Gravity is computed numerically (same mass and density as Earth, ±a few %). Weather, oceans and stability are qualitative.</div>`;
+}
+
+// ---------- other what-ifs ----------
+const W={
+ "🍩 Donut Earth":null,
+ "🌕 No Moon":`<h3>🌕 Earth has no Moon</h3><ul><li><b>Weaker tides:</b> only the Sun's tide is left, about 46% as strong as the Moon's, so there are smaller tides and fewer tide pools, which some think helped life move onto land.</li><li><b>Wobbly seasons:</b> the Moon steadies Earth's 23° tilt. Without it the tilt could drift by tens of degrees over millions of years, so climate would lurch between extremes.</li><li><b>Faster days:</b> lunar tides have slowed Earth from about 6-hour days early on to 24 hours. With no Moon, days would likely still be much shorter, with stronger winds.</li><li><b>Darker nights:</b> nothing but starlight, and no eclipses.</li></ul>`,
+ "🌀 10× faster spin":`<h3>🌀 Earth spins once every 2.4 hours</h3><ul><li><b>You weigh less at the equator:</b> spin pulls you outward by about 3.4 m/s², so you'd weigh about 65% of normal there and full weight at the poles.</li><li><b>Oceans run to the equator:</b> the spin bulge would drain mid-latitudes and flood a broad equatorial belt.</li><li><b>Storms everywhere:</b> Coriolis would be 10× stronger, giving narrow, ferocious jet streams like Jupiter's bands.</li><li><b>Easy launches:</b> eastward rockets would get a free ~4.6 km/s, more than half of orbital speed.</li></ul>`,
+ "⚖️ Gravity ×2":`<h3>⚖️ The gravitational constant doubles</h3><ul><li><b>The Sun runs much hotter:</b> stronger gravity squeezes its core, and very roughly luminosity climbs with about the 7th power of G. The Sun would shine about 100× brighter and burn out in tens of millions of years, so Earth gets scorched.</li><li><b>Tighter orbits:</b> keeping the same angular momentum, Earth's orbit would shrink to a quarter and the year would be about 8× shorter, making things hotter still.</li><li><b>You'd weigh double</b> and stand a bit shorter. Mountains couldn't get as tall before their base crushes.</li><li><b>Smaller stars and planets:</b> structures form earlier and smaller. Life would have very little time.</li></ul>`,
+ "💡 Light at 100 km/h":`<h3>💡 Light travels at 100 km/h</h3><ul><li><b>Relativity becomes everyday:</b> cycling at 60 km/h shrinks the street ahead by 20% and slows your watch by 20%, like Gamow's <i>Mr Tompkins</i>.</li><li><b>Delayed sight:</b> a friend 1 km away is seen as they were 36 seconds ago.</li><li><b>Colours shift as you move:</b> things ahead look bluer and things behind look redder.</li><li><b>Chemistry breaks:</b> atoms, light and the Sun all depend on <i>c</i>. Change it this much and atoms wouldn't hold together the same way, so this one is a thought experiment, not a world.</li></ul>`,
+ "🌍 Earth 2× wider":`<h3>🌍 Earth is twice as wide (same rock)</h3><ul><li><b>Double weight:</b> surface gravity scales with radius at fixed density, so everything weighs 2×.</li><li><b>Thicker air:</b> it would hold far more atmosphere, more like a mini-Venus or a big ocean world.</li><li><b>Hard to leave:</b> escape speed doubles to ~22 km/s. Chemical rockets could barely reach orbit, so there'd likely be no space age.</li><li><b>Flatter land:</b> mountains and trees would be squatter, and animals stockier.</li></ul>`
+};
+const chips=document.getElementById('chips');
+Object.keys(W).forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;if(!i)b.className='on';
+  b.onclick=()=>{chips.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+    const d=W[n]===null;document.getElementById('donut').style.display=d?'block':'none';
+    const o=document.getElementById('other');o.style.display=d?'none':'block';if(!d)o.innerHTML=W[n];else requestDonut();};
+  chips.appendChild(b);});
+window.addEventListener('resize',()=>{if(document.getElementById('s2').classList.contains('on'))requestDonut();});
+</script>
+</body></html>
