@@ -31,6 +31,23 @@ ul{margin:6px 0;padding-left:18px}
 li{margin:3px 0}
 .warn{color:#ff8f8f}
 a{color:#9fb0ff}
+
+.pics{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.pic{display:flex;gap:10px;align-items:flex-start;flex:1 1 280px;min-width:0;background:#0b0e20;border:1px solid #1d2142;border-radius:10px;padding:8px;cursor:pointer;animation:picin .6s ease both}
+.pic:hover,.pic:focus-visible{border-color:#4c5bff;outline:0}
+.pic img{width:112px;height:84px;object-fit:cover;border-radius:6px;flex:none;background:#000}
+.pic figcaption{font-size:12px;color:#9aa0c8;min-width:0}
+.pic figcaption b{display:block;color:#e8e8f0;font-size:13px}
+.pic .cr{display:block;margin-top:3px;font-size:11px;opacity:.8}
+.pic .tap{color:#6b78ff}
+@keyframes picin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+#lb{position:fixed;inset:0;z-index:50;background:rgba(2,3,10,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:10px}
+#lb.on{display:flex}
+#lb img{max-width:100%;max-height:72vh;object-fit:contain;border-radius:8px;background:#000}
+#lb .cap{max-width:760px;font-size:13px;color:#cfd3ff;text-align:center}
+#lb .cap b{font-size:15px;color:#fff}
+#lb .cap .cr{display:block;margin-top:4px;font-size:12px;color:#9aa0c8}
+#lb button{position:absolute;top:10px;right:12px;font-size:22px;line-height:1;padding:6px 12px}
 </style></head>
 <body>
 <header><h1>🔭 Scale Scope</h1><div class="muted">From your street to the edge of the observable universe, then bend one law and see what happens.</div></header>
@@ -45,7 +62,7 @@ a{color:#9fb0ff}
     <select id="jump"></select>
   </div>
   <div class="card" id="info"></div>
-  <div class="muted" style="margin-top:8px">Scroll, drag up/down, or use the slider to zoom. Sizes are to scale; the shapes beyond the Oort cloud (spiral arms, galaxy clusters, cosmic web) are illustrative. The view is centred on Earth, so the Sun and the galaxy's centre sit off to one side, where they really are.</div>
+  <div class="muted" style="margin-top:8px">Scroll, drag up/down, or use the slider to zoom. Sizes are to scale; the shapes beyond the Oort cloud (spiral arms, galaxy clusters, cosmic web) are illustrative. The view is centred on Earth, so the Sun and the galaxy's centre sit off to one side, where they really are. Photos are NASA public images, placed where the object's real size matches a level. Tap one to enlarge it. Credits are shown with each image.</div>
 </section>
 
 <!-- ============ CHANGE ONE THING ============ -->
@@ -73,6 +90,7 @@ a{color:#9fb0ff}
   <div id="other" class="card" style="display:none"></div>
 </section>
 
+<div id="lb" role="dialog" aria-modal="true" aria-label="Image viewer"><button class="btn" id="lbx" aria-label="Close">×</button><img id="lbi" alt=""><div class="cap" id="lbc"></div></div>
 <script>
 // ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
@@ -126,6 +144,37 @@ const PL=[[0.39,"#bbb"],[0.72,"#e8c27a"],[1,"#4da3ff"],[1.52,"#e0603a"],[5.2,"#d
 const sc=document.getElementById('scope'),sx=sc.getContext('2d');
 const zoom=document.getElementById('zoom'),jump=document.getElementById('jump'),info=document.getElementById('info');
 let z=7.6,zt=7.6,auto=0,DPR=1,lastLvl=-1;
+
+// ---------- NASA images, one or more per level (index = level in L). Public NASA images; credit lines as published. ----------
+const PICS={
+ 0:[{f:'earth',n:'The Blue Marble',d:'Seen from space on the way to the Moon, Dec 1972',s:'Earth is 12,742 km across',c:'NASA (Apollo 17 crew)',u:'https://images.nasa.gov/details/as17-148-22727'}],
+ 1:[{f:'moon',n:'Earthset from beyond the Moon',d:'Moon is 384,400 km away',s:'Artemis II crew photo, Apr 2026; Earth is 12,742 km across',c:'NASA',u:'https://images.nasa.gov/details/art002e021278'}],
+ 2:[{f:'sun',n:'The Sun in extreme ultraviolet',d:'1 AU (150 million km), light takes 8 min 20 s',s:'1.39 million km across, 109 Earths',c:'NASA/SDO (AIA 171 Å)',u:'https://sdo.gsfc.nasa.gov/'}],
+ 3:[{f:'pale-blue-dot',n:'Pale Blue Dot',d:'Taken from about 6 billion km (40 AU), beyond Neptune',s:'Earth is less than one pixel (the dot in the light ray)',c:'NASA/JPL (Voyager 1)',u:'https://images.nasa.gov/details/PIA00452'}],
+ 4:[{f:'heliosphere',n:'Voyager and the edge of the Sun’s bubble',d:'Artist’s concept: termination shock, heliosheath, heliopause',s:'Voyager 1 crossed at about 120 AU',c:'NASA/JPL/Walt Feimer (illustration)',u:'https://images.nasa.gov/details/PIA04927'}],
+ 5:[{f:'helix',n:'Helix Nebula',d:'About 650 light-years away',s:'About 3 light-years across, close to the Oort cloud’s width. A dying star’s shed gas.',c:'NASA/STScI (Hubble), blended with a Kitt Peak (NSF) wide-field view',u:'https://images.nasa.gov/details/PIA18164'}],
+ 6:[{f:'orion',n:'Orion Nebula (Roman)',d:'About 1,500 light-years away',s:'The nebula is roughly 25 light-years across; Roman’s mosaic covers an eight-field patch',c:'NASA, STScI, Caltech/IPAC; Image Processing: Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Alyssa Pagan (STScI), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)',u:'https://science.nasa.gov/asset/roman/orion-nebula/'}],
+ 7:[{f:'carina',n:'Carina Nebula Complex (Roman)',d:'About 7,500 light-years away',s:'Mosaic covers 19,000 square light-years (about 140 ly on a side); the whole complex is roughly 300 ly across',c:'NASA, STScI, Caltech/IPAC; Image Processing: Joseph DePasquale (STScI), Alyssa Pagan (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA-GSFC)',u:'https://science.nasa.gov/mission/roman-space-telescope/first-images/'},
+    {f:'beta-carinae',n:'Beta Carinae, starlight erased (Roman Coronagraph)',d:'Just 113 light-years away, inside the Local Bubble',s:'One bright star, with over 99.9999% of its light cancelled to prove planet-hunting tech',c:'NASA, JPL, Caltech/IPAC, STScI; Image Processing: Garreth Ruane (JPL), Joon Seo (JPL), Robert Hurt (Caltech/IPAC)',u:'https://science.nasa.gov/mission/roman-space-telescope/first-images/'}],
+ 8:[{f:'lmc',n:'Large Magellanic Cloud core (Roman)',d:'About 160,000 light-years away',s:'A dwarf galaxy about a tenth the size of the Milky Way; the view shows 10 to 15 million of its stars',c:'NASA, STScI, Caltech/IPAC; Image Processing: Alyssa Pagan (STScI), Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)',u:'https://science.nasa.gov/mission/roman-space-telescope/first-images/'}],
+ 9:[{f:'galactic-center',n:'Milky Way core (Roman)',d:'About 26,000 light-years away',s:'28 Roman fields stitched together: 300 million stars',c:'NASA, STScI, Caltech/IPAC; Image Processing: Alyssa Pagan (STScI), Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)',u:'https://science.nasa.gov/asset/roman/galactic-center/'},
+    {f:'fornax-a',n:'Fornax A and NGC 1317 (Roman)',d:'About 65 million light-years away',s:'A galaxy of roughly Milky Way scale, wrapped in shells from a merger about 3 billion years ago',c:'NASA, STScI, Caltech/IPAC; Image Processing: Alyssa Pagan (STScI), Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)',u:'https://science.nasa.gov/asset/roman/fornax-a/'}],
+ 10:[{f:'andromeda',n:'Andromeda Galaxy (Hubble)',d:'About 2.5 million light-years away',s:'The galaxy is about 220,000 ly wide; this strip covers 61,000 ly of its disk',c:'NASA, ESA, J. Dalcanton, B.F. Williams, and L.C. Johnson (University of Washington), the PHAT team, and R. Gendler',u:'https://images.nasa.gov/details/GSFC_20171208_Archive_e000839'}],
+ 12:[{f:'abell-3128',n:'Galaxy cluster Abell 3128 (Roman)',d:'About 800 million light-years away',s:'A few hundred cluster members, with hundreds of thousands of background galaxies: a slice of the cosmic web',c:'NASA, Caltech/IPAC, STScI; Image Processing: Robert Hurt (Caltech/IPAC), Alyssa Pagan (STScI), Joseph DePasquale (STScI), Dario Fadda (STScI), Vihang Mehta (Caltech/IPAC), Maxime Rizzo (NASA Goddard)',u:'https://science.nasa.gov/asset/roman/abell-3128/'}],
+ 13:[{f:'webb-deep-field',n:'Webb’s First Deep Field (SMACS 0723)',d:'Foreground cluster 4.6 billion light-years away; lensed galaxies far beyond',s:'A patch of sky about the size of a grain of sand at arm’s length, holding thousands of galaxies',c:'NASA, ESA, CSA, and STScI',u:'https://images.nasa.gov/details/webb_first_deep_field'}]
+};
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function picsHTML(i){const a=PICS[i];if(!a)return '';
+  return '<div class="pics">'+a.map((p,k)=>`<figure class="pic" style="margin:0" role="button" tabindex="0" data-l="${i}" data-k="${k}" aria-label="Open ${esc(p.n)} large"><img src="assets/t-${p.f}.jpg" loading="lazy" decoding="async" alt="${esc(p.n)}"><figcaption><b>${esc(p.n)}</b>${esc(p.d)}<br>${esc(p.s)}<span class="cr">Credit: ${esc(p.c)} <span class="tap">· tap to enlarge</span></span></figcaption></figure>`).join('')+'</div>';}
+const lb=document.getElementById('lb'),lbi=document.getElementById('lbi'),lbc=document.getElementById('lbc');
+function openPic(l,k){const p=PICS[l][k];lbi.src='assets/'+p.f+'.jpg';lbi.alt=p.n;
+  lbc.innerHTML=`<b>${esc(p.n)}</b><br>${esc(p.d)}. ${esc(p.s)}.<span class="cr">Credit: ${esc(p.c)} · <a href="${p.u}" target="_blank" rel="noopener">source at NASA</a></span>`;lb.classList.add('on');}
+function closePic(){lb.classList.remove('on');lbi.removeAttribute('src');}
+info.addEventListener('click',e=>{const f=e.target.closest('.pic');if(f&&!e.target.closest('a'))openPic(+f.dataset.l,+f.dataset.k)});
+info.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const f=e.target.closest('.pic');if(f){e.preventDefault();openPic(+f.dataset.l,+f.dataset.k)}});
+lb.addEventListener('click',e=>{if(!e.target.closest('a')&&e.target!==lbi&&!e.target.closest('.cap'))closePic()});
+document.getElementById('lbx').onclick=closePic;
+addEventListener('keydown',e=>{if(e.key==='Escape')closePic()});
 L.forEach((l,i)=>{const o=document.createElement('option');o.value=i;o.textContent='Jump to: '+l[0];jump.appendChild(o)});
 jump.onchange=()=>{zt=Math.log10(L[jump.value][1])+0.3;auto=0;fly.textContent='▶ Fly out'};
 zoom.oninput=()=>{zt=+zoom.value;auto=0;fly.textContent='▶ Fly out'};
@@ -192,7 +241,7 @@ function drawScope(t){
   let best=0,bd=1e9;L.forEach((l,i)=>{const d=Math.abs(Math.log10(l[1])-(z-0.3));if(d<bd){bd=d;best=i}});
   if(best!==lastLvl){lastLvl=best;const l=L[best];const prev=L[best-1];
     info.innerHTML=`<h3 style="color:${l[4]}">${best+1}. ${l[0]} <span class="muted">· ${fmt(l[1])} across</span></h3>${l[3]}`+
-      (prev?`<div class="muted" style="margin-top:6px">About ${sig(l[1]/prev[1])}× wider than the ${prev[0].toLowerCase()}.</div>`:'');
+      (prev?`<div class="muted" style="margin-top:6px">About ${sig(l[1]/prev[1])}× wider than the ${prev[0].toLowerCase()}.</div>`:'')+picsHTML(best);
     jump.value=best;}
   requestAnimationFrame(drawScope);
 }
